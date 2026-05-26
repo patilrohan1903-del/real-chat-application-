@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="VartalaP – A modern real-time chat application. Connect, chat, and stay in touch.">
+  <title>ChatterBox – Real-Time Chat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- ─── LOGIN SCREEN ──────────────────────────────────────── -->
+  <div id="loginScreen" class="auth-screen">
+    <div class="auth-card">
+      <h1>Login</h1>
+      <p class="subtitle">Welcome back! Please enter your details</p>
+      <div id="loginError" class="auth-error"></div>
+      <form id="loginForm" autocomplete="on">
+        <div class="form-group">
+          <label for="loginEmail">Email</label>
+          <input type="email" id="loginEmail" placeholder="Enter your email" required autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" placeholder="Enter your password" required autocomplete="current-password">
+        </div>
+        <button type="submit" class="btn-primary" id="loginBtn">Log in</button>
+      </form>
+      <p class="auth-footer">
+        Don't have an account? <a id="goToSignup">Sign up</a>
+      </p>
+    </div>
+  </div>
+
+  <!-- ─── SIGNUP SCREEN ─────────────────────────────────────── -->
+  <div id="signupScreen" class="auth-screen hidden">
+    <div class="auth-card">
+      <h1>Sign up</h1>
+      <p class="subtitle">Sign up to continue</p>
+      <div id="signupError" class="auth-error"></div>
+      <form id="signupForm" autocomplete="on">
+        <div class="form-group">
+          <label for="signupFirstName">First Name</label>
+          <input type="text" id="signupFirstName" placeholder="Enter your first name" required autocomplete="given-name">
+        </div>
+        <div class="form-group">
+          <label for="signupLastName">Last Name</label>
+          <input type="text" id="signupLastName" placeholder="Enter your last name" required autocomplete="family-name">
+        </div>
+        <div class="form-group">
+          <label for="signupEmail">Email</label>
+          <input type="email" id="signupEmail" placeholder="Enter your email" required autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label for="signupPassword">Password</label>
+          <input type="password" id="signupPassword" placeholder="Enter your password" required autocomplete="new-password">
+        </div>
+        <div class="form-group">
+          <label for="signupConfirmPassword">Confirm Password</label>
+          <input type="password" id="signupConfirmPassword" placeholder="Confirm your password" required autocomplete="new-password">
+        </div>
+        <button type="submit" class="btn-primary" id="signupBtn">Create account</button>
+      </form>
+      <p class="auth-footer">
+        Already have an account? <a id="goToLogin">Sign in</a>
+      </p>
+    </div>
+  </div>
+
+  <!-- ─── CHAT SCREEN ───────────────────────────────────────── -->
+  <div id="chatScreen" class="chat-screen hidden">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="app-logo">
+          <span class="logo-v">C</span><span class="logo-main">hatter</span><span class="logo-p">Box</span>
+        </div>
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="searchInput" placeholder="Search here...">
+          <button type="button" class="mic-button" title="Voice search">🎤</button>
+        </div>
+        <div class="quick-send-box">
+          <input type="text" id="quickMessageInput" placeholder="Quick message..." autocomplete="off">
+          <button type="button" id="quickSendBtn" class="btn-quick-send" title="Send quick message">➤</button>
+        </div>
+      </div>
+
+      <div class="contacts-list" id="contactsList">
+        <!-- Contacts rendered by JS -->
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="user-avatar" id="currentUserAvatar"></div>
+        <span class="user-name" id="currentUserName"></span>
+        <button class="btn-logout" id="logoutBtn">Logout</button>
+      </div>
+    </aside>
+
+    <!-- Chat Area -->
+    <main class="chat-area">
+      <!-- Empty state -->
+      <div class="chat-empty" id="chatEmpty">
+        <div class="empty-icon">💬</div>
+        <p>Start chatting... or just stare at this screen awkwardly 🤔</p>
+      </div>
+
+      <!-- Active chat (hidden until a contact is selected) -->
+      <div id="activeChat" class="hidden" style="display:none; flex-direction:column; height:100%;">
+        <div class="chat-header" id="chatHeader">
+          <div class="avatar" id="chatAvatar"></div>
+          <div class="chat-user-info">
+            <div class="chat-user-name" id="chatUserName"></div>
+            <div class="chat-user-status" id="chatUserStatus"></div>
+          </div>
+        </div>
+        <div class="messages-area" id="messagesArea">
+          <!-- Messages rendered by JS -->
+        </div>
+        <div class="typing-indicator" id="typingIndicator"></div>
+        <div class="message-input-area">
+          <input type="text" id="messageInput" placeholder="Type a message..." autocomplete="off">
+          <button class="btn-send" id="sendBtn" title="Send">▶</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Socket.IO client loaded from server -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
