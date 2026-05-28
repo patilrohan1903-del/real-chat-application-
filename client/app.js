@@ -1,10 +1,9 @@
-// ─── VartalaP Client App ─────────────────────────────────────────
 (() => {
   'use strict';
 
   const API_BASE = ''; // Same origin, served by Express
 
-  // ─── STATE ──────────────────────────────────────────────────
+  
   let currentUser = null;
   let token = null;
   let socket = null;
@@ -13,7 +12,7 @@
   let onlineUserIds = [];
   let typingTimeout = null;
 
-  // ─── DOM REFS ───────────────────────────────────────────────
+  
   const $ = (sel) => document.querySelector(sel);
   const loginScreen = $('#loginScreen');
   const signupScreen = $('#signupScreen');
@@ -32,6 +31,9 @@
   const messagesArea = $('#messagesArea');
   const messageInput = $('#messageInput');
   const sendBtn = $('#sendBtn');
+  const emojiBtn = $('#emojiBtn');
+  const micBtn = $('#micBtn');
+  const emojiPicker = $('#emojiPicker');
   const searchInput = $('#searchInput');
   const currentUserAvatar = $('#currentUserAvatar');
   const currentUserName = $('#currentUserName');
@@ -357,11 +359,40 @@
       hour: '2-digit', minute: '2-digit', hour12: true
     });
 
-    div.innerHTML = `
-      ${msg.content}
-      <span class="msg-time">${time}</span>
-    `;
+    let contentNode;
+    try {
+      const payload = JSON.parse(msg.content);
+      if (payload && payload.type === 'audio' && payload.url) {
+        contentNode = document.createElement('div');
+        contentNode.className = 'audio-message';
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.src = payload.url;
+        audio.preload = 'metadata';
+        contentNode.appendChild(audio);
+      }
+    } catch (err) {
+      // Not JSON payload
+    }
 
+    if (!contentNode) {
+      if (typeof msg.content === 'string' && msg.content.trim().startsWith('<audio')) {
+        contentNode = document.createElement('div');
+        contentNode.className = 'audio-message';
+        contentNode.innerHTML = msg.content;
+      } else {
+        contentNode = document.createElement('div');
+        contentNode.className = 'message-text';
+        contentNode.textContent = msg.content;
+      }
+    }
+
+    const timeSpan = document.createElement('span');
+    timeSpan.className = 'msg-time';
+    timeSpan.textContent = time;
+
+    div.appendChild(contentNode);
+    div.appendChild(timeSpan);
     messagesArea.appendChild(div);
   }
 
@@ -371,17 +402,135 @@
     });
   }
 
+  // ─── EMOJI PICKER ───────────────────────────────────────
+  function createEmojiPicker() {
+    if (!emojiPicker) return;
+    const emojis = ["😀","😃","😂","😉","😍","😎","🤩","🤔","🙏","🎉","🔥","❤️","👍","🎶","😅","😢","🤗","👏","🙌","😴","😡","🤖","🫶","💯","✨","🎂","🌟","🍕","☕","🌈","📷","🎧"];
+    emojiPicker.innerHTML = '';
+    emojis.forEach(e => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'emoji-btn-item';
+      btn.textContent = e;
+      btn.dataset.emoji = e;
+      emojiPicker.appendChild(btn);
+    });
+  }
+
+  function toggleEmojiPicker() {
+    if (!emojiPicker) return;
+    const hidden = emojiPicker.classList.toggle('hidden');
+    emojiPicker.setAttribute('aria-hidden', hidden);
+    if (!hidden) { emojiPicker.focus(); }
+  }
+
+  function insertAtCursor(input, text) {
+    const start = input.selectionStart || 0;
+    const end = input.selectionEnd || 0;
+    const value = input.value;
+    input.value = value.slice(0, start) + text + value.slice(end);
+    const pos = start + text.length;
+    input.setSelectionRange(pos, pos);
+    input.focus();
+  }
+
+  function blobToDataURL(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  if (emojiBtn && emojiPicker) {
+    createEmojiPicker();
+    emojiBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleEmojiPicker();
+    });
+    document.addEventListener('click', (e) => {
+      if (!emojiPicker.contains(e.target) && e.target !== emojiBtn) {
+        emojiPicker.classList.add('hidden');
+        emojiPicker.setAttribute('aria-hidden', 'true');
+      }
+    });
+    emojiPicker.addEventListener('click', (e) => {
+      const t = e.target;
+      if (t && t.dataset && t.dataset.emoji) {
+        insertAtCursor(messageInput, t.dataset.emoji);
+      }
+    });
+  }
+
+  // ─── VOICE RECORDING ────────────────────────────────────
+  let mediaRecorder = null;
+  let audioChunks = [];
+  let isRecording = false;
+
+  async function startRecording() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaRecorder = new MediaRecorder(stream);
+      audioChunks = [];
+      mediaRecorder.addEventListener('dataavailable', e => audioChunks.push(e.data));
+      mediaRecorder.addEventListener('stop', async () => {
+        const blob = new Blob(audioChunks, { type: 'audio/webm' });
+        try {
+          const form = new FormData();
+          form.append('audio', blob, `voice-${Date.now()}.webm`);
+
+          const res = await fetch(`${API_BASE}/api/upload-audio`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` },
+            body: form
+          });
+
+          if (!res.ok) throw new Error('Upload failed');
+          const data = await res.json();
+          const contentPayload = JSON.stringify({ type: 'audio', url: data.url });
+
+          if (socket && selectedContact) {
+            socket.emit('send_message', { receiverId: selectedContact.id, content: contentPayload });
+          }
+        } catch (err) {
+          console.error('Voice upload failed', err);
+          showToast('Voice upload failed', 'error');
+        }
+      });
+      mediaRecorder.start();
+      isRecording = true;
+      if (micBtn) micBtn.classList.add('recording');
+      showToast('Recording... click again to stop', 'success');
+    } catch (err) {
+      console.error('Microphone access error', err);
+      showToast('Microphone access denied', 'error');
+    }
+  }
+
+  function stopRecording() {
+    if (mediaRecorder && isRecording) {
+      mediaRecorder.stop();
+      isRecording = false;
+      if (micBtn) micBtn.classList.remove('recording');
+      showToast('Recording sent', 'success');
+    }
+  }
+
+  if (micBtn) {
+    micBtn.addEventListener('click', async () => {
+      if (!isRecording) {
+        await startRecording();
+      } else {
+        stopRecording();
+      }
+    });
+  }
+
   // ─── SEND MESSAGE ──────────────────────────────────────────
   function sendMessage() {
     const content = messageInput.value.trim();
     if (!content || !selectedContact) return;
-
-    appendMessage({
-      sender_id: currentUser.id,
-      content,
-      timestamp: new Date().toISOString()
-    });
-    scrollToBottom();
 
     socket.emit('send_message', {
       receiverId: selectedContact.id,
@@ -406,13 +555,6 @@
         return;
       }
     }
-
-    appendMessage({
-      sender_id: currentUser.id,
-      content,
-      timestamp: new Date().toISOString()
-    });
-    scrollToBottom();
 
     socket.emit('send_message', {
       receiverId: selectedContact.id,

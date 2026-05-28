@@ -5,6 +5,8 @@ const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const path = require('path');
+const fs = require('fs');
+const multer = require('multer');
 const db = require('./db');
 
 const app = express();
@@ -16,6 +18,24 @@ const PORT = 3000;
 // Middleware
 app.use(cors());
 app.use(express.json());
+
+// Ensure uploads directory exists
+const uploadsDir = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+
+// Serve uploaded files
+app.use('/uploads', express.static(uploadsDir));
+
+// Configure multer for uploads
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, uploadsDir),
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname) || '.webm';
+    const name = `voice-${Date.now()}${ext}`;
+    cb(null, name);
+  }
+});
+const upload = multer({ storage });
 
 // Serve static client files
 app.use(express.static(path.join(__dirname, '..', 'client')));
@@ -247,6 +267,18 @@ function broadcastOnlineUsers() {
   const onlineIds = Array.from(onlineUsers.keys());
   io.emit('online_users', onlineIds);
 }
+
+// Upload audio (voice message)
+app.post('/api/upload-audio', authenticateToken, upload.single('audio'), (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    const url = `/uploads/${req.file.filename}`;
+    res.json({ url });
+  } catch (err) {
+    console.error('Upload audio error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
 
 // ─── START SERVER ────────────────────────────────────────────────
 server.listen(PORT, () => {
