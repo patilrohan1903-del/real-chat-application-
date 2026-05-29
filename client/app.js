@@ -1,7 +1,9 @@
 (() => {
   'use strict';
 
-  const API_BASE = ''; // Same origin, served by Express
+  const API_BASE = window.location.origin && window.location.origin !== 'null'
+    ? window.location.origin
+    : 'http://localhost:3000'; // Fallback when previewing from file:// or different origin
 
   
   let currentUser = null;
@@ -234,7 +236,7 @@
     }
   }
 
-  // ─── RENDER CONTACTS ───────────────────────────────────────
+  
   function renderContacts(filter = '') {
     contactsList.innerHTML = '';
     const filtered = contacts.filter(c => {
@@ -275,12 +277,12 @@
     });
   }
 
-  // ─── SEARCH ─────────────────────────────────────────────────
+  
   searchInput.addEventListener('input', (e) => {
     renderContacts(e.target.value);
   });
 
-  // ─── SELECT CONTACT ─────────────────────────────────────────
+ 
   async function selectContact(contact) {
     selectedContact = contact;
 
@@ -311,7 +313,7 @@
     messageInput.focus();
   }
 
-  // ─── LOAD MESSAGES ──────────────────────────────────────────
+  
   async function loadMessages(userId) {
     try {
       const res = await fetch(`${API_BASE}/api/messages/${userId}`, {
@@ -325,7 +327,7 @@
     }
   }
 
-  // ─── RENDER MESSAGES ───────────────────────────────────────
+  
   function renderMessages(messages) {
     messagesArea.innerHTML = '';
     let lastDate = null;
@@ -354,6 +356,8 @@
     const isSent = msg.sender_id === currentUser.id;
     const div = document.createElement('div');
     div.className = `message ${isSent ? 'sent' : 'received'}`;
+    const messageId = msg.id || msg.messageId;
+    if (messageId) div.dataset.messageId = String(messageId);
 
     const time = new Date(msg.timestamp).toLocaleTimeString('en-IN', {
       hour: '2-digit', minute: '2-digit', hour12: true
@@ -391,9 +395,45 @@
     timeSpan.className = 'msg-time';
     timeSpan.textContent = time;
 
+    if (msg.id && isSent) {
+      const deleteBtn = document.createElement('button');
+      deleteBtn.className = 'message-delete-btn';
+      deleteBtn.type = 'button';
+      deleteBtn.title = 'Delete message';
+      deleteBtn.textContent = '🗑';
+      deleteBtn.addEventListener('click', () => deleteMessage(msg.id, div));
+      div.appendChild(deleteBtn);
+    }
+
     div.appendChild(contentNode);
     div.appendChild(timeSpan);
     messagesArea.appendChild(div);
+  }
+
+  async function deleteMessage(messageId, messageElement) {
+    const rawMessageId = messageId || (messageElement && messageElement.dataset.messageId);
+    const parsedMessageId = Number(rawMessageId);
+    if (!parsedMessageId || Number.isNaN(parsedMessageId)) {
+      showToast('Could not delete message: missing or invalid id', 'error');
+      return;
+    }
+    if (!selectedContact) return;
+
+    try {
+      const res = await fetch(`${API_BASE}/api/messages/${parsedMessageId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || `Delete failed (${res.status})`);
+      }
+      if (messageElement) messageElement.remove();
+      showToast('Message deleted', 'success');
+    } catch (err) {
+      console.error('Delete message error:', err);
+      showToast(`Could not delete message: ${err.message}`, 'error');
+    }
   }
 
   function scrollToBottom() {
@@ -648,6 +688,15 @@
       }
     });
 
+    socket.on('message_deleted', (data) => {
+      if (!data || !data.messageId) return;
+      const deletedEl = messagesArea.querySelector(`[data-message-id="${data.messageId}"]`);
+      if (deletedEl) {
+        deletedEl.remove();
+        showToast('A message was deleted', 'success');
+      }
+    });
+
     // Typing
     socket.on('user_typing', (data) => {
       if (selectedContact && data.userId === selectedContact.id) {
@@ -662,7 +711,7 @@
     });
   }
 
-  // ─── AUTO-LOGIN ─────────────────────────────────────────────
+  
   function init() {
     const savedToken = localStorage.getItem('vartalap_token');
     const savedUser = localStorage.getItem('vartalap_user');

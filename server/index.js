@@ -230,6 +230,17 @@ io.on('connection', (socket) => {
     socket.emit('message_sent', message);
   });
 
+  // Handle message delete notification from API
+  socket.on('message_deleted', (data) => {
+    if (!data || !data.receiverId || !data.messageId) return;
+    const receiverSockets = onlineUsers.get(data.receiverId);
+    if (receiverSockets) {
+      receiverSockets.forEach(sid => {
+        io.to(sid).emit('message_deleted', { messageId: data.messageId });
+      });
+    }
+  });
+
   // Handle typing indicator
   socket.on('typing', (data) => {
     const receiverSockets = onlineUsers.get(data.receiverId);
@@ -267,6 +278,73 @@ function broadcastOnlineUsers() {
   const onlineIds = Array.from(onlineUsers.keys());
   io.emit('online_users', onlineIds);
 }
+
+// Delete a message
+app.delete('/api/messages/:messageId', authenticateToken, (req, res) => {
+  try {
+    const messageId = Number(req.params.messageId);
+    if (!Number.isInteger(messageId) || messageId <= 0) {
+      return res.status(400).json({ error: 'Invalid message id' });
+    }
+
+    const message = db.prepare('SELECT sender_id, receiver_id FROM messages WHERE id = ?').get(messageId);
+    if (!message) return res.status(404).json({ error: 'Message not found' });
+
+    const userId = Number(req.user.id);
+    if (message.sender_id !== userId && message.receiver_id !== userId) {
+      return res.status(403).json({ error: 'Not authorized to delete this message' });
+    }
+
+    db.prepare('DELETE FROM messages WHERE id = ?').run(messageId);
+
+    // Notify the other participant if they are online
+    const otherId = message.sender_id === userId ? message.receiver_id : message.sender_id;
+    const otherSockets = onlineUsers.get(otherId);
+    if (otherSockets) {
+      otherSockets.forEach(sid => {
+        io.to(sid).emit('message_deleted', { messageId });
+      });
+    }
+
+    res.json({ success: true, messageId });
+  } catch (err) {
+    console.error('Delete message error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Allow delete payload via body when the route is called with JSON instead of a URL param.
+app.delete('/api/messages', authenticateToken, (req, res) => {
+  try {
+    const messageId = Number(req.body.messageId);
+    if (!Number.isInteger(messageId) || messageId <= 0) {
+      return res.status(400).json({ error: 'Invalid message id' });
+    }
+
+    const message = db.prepare('SELECT sender_id, receiver_id FROM messages WHERE id = ?').get(messageId);
+    if (!message) return res.status(404).json({ error: 'Message not found' });
+
+    const userId = Number(req.user.id);
+    if (message.sender_id !== userId && message.receiver_id !== userId) {
+      return res.status(403).json({ error: 'Not authorized to delete this message' });
+    }
+
+    db.prepare('DELETE FROM messages WHERE id = ?').run(messageId);
+
+    const otherId = message.sender_id === userId ? message.receiver_id : message.sender_id;
+    const otherSockets = onlineUsers.get(otherId);
+    if (otherSockets) {
+      otherSockets.forEach(sid => {
+        io.to(sid).emit('message_deleted', { messageId });
+      });
+    }
+
+    res.json({ success: true, messageId });
+  } catch (err) {
+    console.error('Delete message error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
 
 // Upload audio (voice message)
 app.post('/api/upload-audio', authenticateToken, upload.single('audio'), (req, res) => {
