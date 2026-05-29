@@ -19,6 +19,7 @@
   const loginScreen = $('#loginScreen');
   const signupScreen = $('#signupScreen');
   const chatScreen = $('#chatScreen');
+  const sidebarToggle = $('#sidebarToggle');
   const loginForm = $('#loginForm');
   const signupForm = $('#signupForm');
   const loginError = $('#loginError');
@@ -43,6 +44,24 @@
   const quickMessageInput = $('#quickMessageInput');
   const quickSendBtn = $('#quickSendBtn');
   const typingIndicator = $('#typingIndicator');
+
+  function toggleSidebar(forceCollapsed) {
+    const shouldCollapse = typeof forceCollapsed === 'boolean'
+      ? forceCollapsed
+      : !chatScreen.classList.contains('sidebar-collapsed');
+
+    chatScreen.classList.toggle('sidebar-collapsed', shouldCollapse);
+    if (sidebarToggle) {
+      sidebarToggle.textContent = shouldCollapse ? '☰' : '‹';
+      sidebarToggle.title = shouldCollapse ? 'Show contacts' : 'Hide contacts';
+      sidebarToggle.setAttribute('aria-label', shouldCollapse ? 'Show contacts' : 'Hide contacts');
+      sidebarToggle.setAttribute('aria-expanded', String(!shouldCollapse));
+    }
+  }
+
+  if (sidebarToggle) {
+    sidebarToggle.addEventListener('click', () => toggleSidebar());
+  }
 
   // ─── AVATAR HELPERS ─────────────────────────────────────────
   function getInitials(firstName, lastName) {
@@ -180,6 +199,7 @@
   // ─── ENTER CHAT ─────────────────────────────────────────────
   function enterChat() {
     showScreen(chatScreen);
+    toggleSidebar(false);
 
     // Set user info in sidebar footer
     currentUserAvatar.textContent = getInitials(currentUser.firstName, currentUser.lastName);
@@ -311,6 +331,7 @@
 
     // Focus input
     messageInput.focus();
+    toggleSidebar(true);
   }
 
   
